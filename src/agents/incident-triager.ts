@@ -51,6 +51,20 @@ export function parseReleaseLedger(markdown: string): ReleaseEntry[] {
   return entries;
 }
 
+/** Match a failing endpoint against release-ledger deploys by path segment. */
+export function correlateRelease(
+  releases: ReleaseEntry[],
+  endpoint: string
+): ReleaseEntry | undefined {
+  if (releases.length === 0) return undefined;
+  const endpointSegment = endpoint.split("/").filter(Boolean).pop() ?? "checkout";
+  return (
+    releases.find((r) =>
+      r.touchedPaths.some((p) => p.toLowerCase().includes(endpointSegment.toLowerCase()))
+    ) ?? releases[0]
+  );
+}
+
 export class IncidentTriagerAgent {
   private readonly client: SwitchAgentClient;
   private readonly incidentsRoomId: string;
@@ -132,11 +146,7 @@ export class IncidentTriagerAgent {
       const ledgerDoc = releaseDocs.find((d) => d.name === "release-ledger.md");
       if (ledgerDoc) {
         const releases = parseReleaseLedger(ledgerDoc.content);
-        const endpointSegment = endpoint.split("/").filter(Boolean).pop() ?? "checkout";
-        suspectRelease =
-          releases.find((r) =>
-            r.touchedPaths.some((p) => p.toLowerCase().includes(endpointSegment.toLowerCase()))
-          ) ?? releases[0];
+        suspectRelease = correlateRelease(releases, endpoint);
       }
     }
 

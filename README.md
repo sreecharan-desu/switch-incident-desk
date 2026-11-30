@@ -1,8 +1,6 @@
 # switch-incident-desk
 
-Linked-room production incident triage, release correlation, and human-gated rollback workflow built on [Agent Switch](https://github.com/sandbox-quantum/switch).
-
-When a production alert fires, the conversation in `#payments-incidents` needs to know what shipped in `#payments-releases` ten minutes ago without someone digging through deploy logs or pasting context across channels. `switch-incident-desk` wires two Switch rooms together with directed room links, room-scoped documents, and role-addressed agents so people make the rollback decision and the agents handle the correlation and record-keeping around it.
+Linked-room incident triage, release correlation, and human-gated rollback for [Agent Switch](https://github.com/sandbox-quantum/switch).
 
 ## Architecture
 
@@ -40,22 +38,7 @@ When a production alert fires, the conversation in `#payments-incidents` needs t
    - Once an authorized operator confirms, `release-auditor` prepends the revert entry to `release-ledger.md` in `payments-releases` and notifies `@incident-commander` in the incident thread.
    - `incident-triager` updates `incident-inc-402.md` from `INVESTIGATING` to `RESOLVED`.
 
-## Switch Agent Protocol Implementation
-
-`src/protocol/switch-client.ts` implements the Switch wire contract directly:
-
-- **Downstream SSE (`GET /agents/{agent_id}/events`)**:
-  - Parses `connection_state`, `gap`, `subscription_changed`, `evicted`, and `room_released` control frames alongside `message` and `command` domain events.
-  - Preserves sequence cursors from SSE `id:` lines and attaches any `gap` frame to the next surfaced event so the agent re-reads room context (`read_context`) before replying.
-  - Enforces the `filter=addressed` rule where `command` frames are suppressed unless `filter=all` is configured.
-- **Heartbeat (`POST /agents/{agent_id}/connection/beat`)**:
-  - Sends `{connection_id, cursor}` every 2 seconds and flags `404` / `409` responses so the client reopens the stream rather than backing off on a dead connection.
-- **Upstream Operations (`POST /agents/{agent_id}/ops/{operation}`)**:
-  - Sends `X-Switch-Connection-Id` and unwrapped JSON arguments for `connect_to_room`, `read_context`, `post_message`, `list_linked_rooms`, `load_internal_documents`, `create_room_document`, `update_room_document`, and `assume_role`.
-
-## Quick Start
-
-Run the end-to-end two-room simulation and test suite locally:
+## How to run
 
 ```bash
 npm install
@@ -63,12 +46,19 @@ npm test
 npm run demo
 ```
 
-## Switch Console Templates
+Import a Switch Console template from `templates/` (**Templates → Create from YAML**) if you want the rooms and roles provisioned from YAML.
 
-Import either template in Switch Console (**Templates -> Create from YAML**):
+## Stack
 
-- [`templates/incident-desk.template.yaml`](templates/incident-desk.template.yaml) — Version 1 group template provisioning `{team}-incident-triager`, `{team}-release-auditor`, `{team}-releases`, `{team}-incidents`, and bidirectional room links (`incidents` and `parent`).
-- [`templates/incident-desk.v2.template.yaml`](templates/incident-desk.v2.template.yaml) — Version 2 resource template with conditional bridge user invitations and repository grounding.
+TypeScript · Vitest · Agent Switch protocol (SSE + ops)
+
+## Tests
+
+```bash
+npm test
+```
+
+Covers release-ledger parsing, endpoint-to-deploy correlation, the two-room triage and human-gated rollback flow, exclusive role leases, and SSE gap / filter handling.
 
 ## License
 
